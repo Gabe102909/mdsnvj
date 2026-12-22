@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bounce tunnel</title>
+<meta name="claude:search" content="A 3D slingshot game set inside bright checkered tunnels. The player aims, pulls back a slingshot and bounces a beach ball past bends, bumpers, windmills and sliding doors into a hole at the far end. It has 10 levels with stars, saved progress, a see-through map and a tuning panel for bounce, gravity and power. Similar to pinball, trick-shot or marble games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Rubik:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--ink:#221d2b;--paper:#fff;--haze:#ffd9a8;--wall:#ff8a5c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--haze);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+h1,h2,p{margin:0}
+h1,h2{font-family:Chango,"Arial Black",sans-serif;font-weight:400;line-height:1.1}
+button{font:600 16px/1 Rubik,system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:var(--ink);color:#fff;cursor:pointer}
+button.plain{background:var(--paper);color:var(--ink)}
+button:hover{filter:brightness(1.12)}button.plain:hover{filter:brightness(.94)}
+:focus-visible{outline:3px solid #fff;box-shadow:0 0 0 6px var(--ink)}
+[hidden]{display:none!important}
+#top{position:fixed;inset:12px 12px auto;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+#plaque{background:var(--paper);padding:10px 14px;border-radius:6px}
+#plaque h1{font-size:clamp(17px,4.6vw,24px)}
+#plaque p{font-size:14px;margin-top:3px}
+#tools{display:flex;gap:6px;flex:none}
+#map{position:fixed;top:84px;right:12px;width:clamp(150px,30vw,270px);aspect-ratio:2;padding:0;background:none;border:3px solid var(--paper);border-radius:0;color:var(--ink)}
+#map:hover{filter:none;border-color:var(--ink)}
+#map span{position:absolute;left:0;bottom:0;background:var(--paper);padding:5px 8px 2px;font-size:13px}
+#foot{position:fixed;inset:auto 12px 14px;display:grid;justify-items:center;gap:8px;pointer-events:none;text-align:center}
+#foot>*{pointer-events:auto}
+#say{background:var(--ink);color:#fff;padding:9px 14px;border-radius:6px;max-width:60ch;pointer-events:none}
+#meter{width:min(340px,100%);background:var(--paper);border-radius:6px;padding:8px 12px 10px;pointer-events:none}
+#meter p{display:flex;justify-content:space-between;font-size:14px;font-variant-numeric:tabular-nums}
+#bar{position:relative;height:12px;margin-top:6px;background:#e4e0e8;border-radius:3px}
+#fill{position:absolute;inset:0 auto 0 0;width:0;background:#e8402a;border-radius:3px}
+#mark{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--ink)}
+#win{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(380px,calc(100% - 24px));background:var(--paper);border-radius:6px;padding:20px;text-align:center}
+#win h2{font-size:32px}
+#win p{margin:6px 0 14px}
+#win div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.stars{display:inline-flex;gap:2px}
+.stars svg{width:18px;height:18px;fill:#d9d4de}.stars .on{fill:#f0a500}
+#win .stars svg{width:40px;height:40px}
+dialog{border:0;border-radius:6px;padding:20px;width:min(720px,calc(100% - 24px));max-height:calc(100% - 24px);color:var(--ink);background:var(--paper)}
+dialog::backdrop{background:#221d2b99}
+dialog header,#tune header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+dialog h2{font-size:28px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+#grid button{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 10px;align-items:center;text-align:left;padding:10px;color:var(--ink)}
+#grid i{grid-row:span 2;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:400 17px Chango,"Arial Black",sans-serif}
+#grid b{font-size:15px;line-height:1.15;align-self:end}
+#grid small{font-size:13px;font-weight:400;line-height:1.2;align-self:start}
+#grid [aria-current]{outline:3px solid var(--ink)}
+#tune{position:fixed;top:12px;right:12px;width:min(300px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--paper);border-radius:6px;padding:14px 16px}
+#tune h2{font-size:22px}
+#tune label{display:grid;grid-template-columns:1fr auto;font-size:14px;margin-top:8px}
+#tune input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;accent-color:#e8402a}
+#tune label.tick{display:flex;align-items:center;gap:10px;min-height:44px}
+#tune .tick input{width:22px;height:22px;accent-color:#e8402a}
+#tune div{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:520px){#tools button{padding:0 11px;font-size:15px}#win h2{font-size:26px}}
+@media(max-height:430px){#map{width:150px}#foot{bottom:6px}#win{padding:12px}#win .stars svg{width:28px;height:28px}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Tunnel. Arrow keys aim, hold space to pull back and release to shoot, M opens the map, R resets the ball."></canvas>
+<div id="top">
+  <div id="plaque"><h1 id="name">Bounce tunnel</h1><p id="info">Loading the tunnel</p></div>
+  <div id="tools"><button id="openLevels">Levels</button><button id="openTune" class="plain">Tune</button></div>
+</div>
+<button id="map" aria-label="Open the map"><span>Map</span></button>
+<div id="foot">
+  <p id="say" role="status" hidden></p>
+  <button id="reset" hidden>Reset ball</button>
+  <button id="closeMap" hidden>Back to the slingshot</button>
+  <div id="meter" hidden><p><span id="aimText"></span><b id="pullText"></b></p><div id="bar"><div id="fill"></div><div id="mark" hidden></div></div></div>
+</div>
+<section id="win" hidden><span class="stars" id="winStars"></span><h2 id="winTitle">In!</h2><p id="winText"></p>
+  <div><button id="again" class="plain">Play again</button><button id="next">Next level</button></div></section>
+<dialog id="levels" aria-labelledby="lt"><header><h2 id="lt">Levels</h2><button id="closeLevels" class="plain">Close</button></header>
+  <div id="grid"></div><p id="total"></p><claude-share></claude-share> <claude-comment></claude-comment></dialog>
+<aside id="tune" aria-label="Tuning" hidden><header><h2>Tune</h2><button id="closeTune" class="plain">Close</button></header>
+  <div id="sliders" style="display:block"></div>
+  <label class="tick"><input type="checkbox" id="sound" checked>Sound</label>
+  <div><button id="copyTune">Copy settings</button><button id="resetTune" class="plain">Reset</button></div></aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="sim.js"></script>
+<script src="levels.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+// One entry per level. Add new ones at the end and never change an id: saved progress uses it.
+// path: [x, y, distance]   r: tunnel radius   goal: hole in the end wall
+// "at" runs from 0 (just past the sling) to 1 (the goal). x and y are offsets from the tunnel centre.
+// colors: wall, wall 2, haze, obstacles, page ink on top of the wall colour
+(typeof window === 'undefined' ? globalThis : window).LEVELS = [
+  { id: 1, name: 'Warm-up', guide: 26, r: 4, colors: ['#ff8a5c', '#f4703f', '#ffd9a8', '#1d5c63'],
+    path: [[0,0,0],[0,0,28],[0,0,56]], goal: { r: 2.1 } },
+  { id: 2, name: 'Over the wall', guide: 24, r: 4.2, colors: ['#35b3a6', '#1f9c90', '#c8f2dc', '#ff5d73'],
+    path: [[0,0,0],[0,0,30],[0,0,62]], goal: { r: 1.9, y: -1.2 }, gates: [{ at: .45, x: 0, y: 1.6, r: 1.9 }] },
+  { id: 3, name: 'First bend', guide: 24, r: 4.2, colors: ['#ffc23d', '#f5ab1c', '#fff0b8', '#c2347a'],
+    path: [[0,0,0],[0,0,18],[5,0,38],[16,1,56],[30,1,70]], goal: { r: 2 } },
+  { id: 4, name: 'Pinball', guide: 22, r: 4.4, colors: ['#f38bb0', '#e96f9b', '#ffe0e4', '#2b4fc2'],
+    path: [[0,0,0],[0,0,32],[0,0,68]], goal: { r: 1.9 },
+    bumpers: [{ at: .22, x: 0, y: .2 }, { at: .42, x: -2, y: 1.2 }, { at: .42, x: 2, y: -1 }, { at: .64, x: .3, y: 1.8 }, { at: .64, x: -.6, y: -1.8 }, { at: .84, x: 0, y: 0, size: .7 }] },
+  { id: 5, name: 'Hourglass', guide: 20, r: 4.3, colors: ['#5fb0e8', '#3f97d6', '#d9f3ff', '#f2542d'],
+    path: [[0,0,0],[0,0,20],[-4,2,44],[-4,5,72]], goal: { r: 1.8, x: 1 },
+    pinch: [{ at: .4, w: 5, a: -2.3 }, { at: .72, w: 6, a: 1.4 }] },
+  { id: 6, name: 'Windmill', guide: 20, r: 4.3, colors: ['#e8553f', '#d23f2c', '#ffc9a3', '#1c3f5e'],
+    path: [[0,0,0],[0,0,22],[-6,-1,44],[-9,-2,72]], goal: { r: 1.8 },
+    bars: [{ at: .35, spin: 1.5 }, { at: .7, spin: -1.9, angle: 1 }] },
+  { id: 7, name: 'Corkscrew', guide: 18, r: 4.3, colors: ['#2f9ab5', '#1d839e', '#bdeee6', '#ffb01f'],
+    path: [[0,0,0],[0,0,16],[4,2,30],[1,6,44],[-4,3,58],[0,0,74]], goal: { r: 1.8 },
+    ripple: { a: .4, k: 3, twist: .22 } },
+  { id: 8, name: 'Two doors', guide: 18, r: 4.2, colors: ['#f0a03a', '#e0861d', '#ffe9b0', '#235789'],
+    path: [[0,0,0],[0,0,24],[3,-1,48],[9,-2,76]], goal: { r: 1.8 },
+    gates: [{ at: .28, x: -1.3, y: .8, r: 1.9 }, { at: .66, x: 1.2, y: -.4, r: 1.9 }] },
+  { id: 9, name: 'Sliding door', guide: 16, r: 4.3, colors: ['#d9588c', '#c43f76', '#ffd3cf', '#145c5a'],
+    path: [[0,0,0],[0,0,20],[6,1,38],[4,3,58],[-4,3,78]], goal: { r: 1.7 },
+    gates: [{ at: .5, x: 0, y: 0, r: 1.9, slideX: 1.8, rate: 1.4 }], bumpers: [{ at: .24, x: 0, y: -.4 }, { at: .78, x: 1.6, y: .8 }, { at: .78, x: -1.6, y: -.8 }] },
+  { id: 10, name: 'Total chaos', guide: 14, r: 4.4, colors: ['#3c6fd1', '#2a5abd', '#cfe6ff', '#ffcb2e'],
+    path: [[0,0,0],[0,0,18],[-6,2,36],[-2,6,54],[7,4,72],[9,0,92]], goal: { r: 1.7 },
+    ripple: { a: .3, k: 4, twist: .18 }, pinch: [{ at: .55, w: 4, a: -1.3 }],
+    bumpers: [{ at: .18, x: 1.4, y: .6 }, { at: .18, x: -1.6, y: -.6 }, { at: .86, x: 0, y: 1.6 }],
+    bars: [{ at: .36, spin: 1.4 }], gates: [{ at: .74, x: 0, y: 0, r: 2.1, slideY: 1.3, rate: 1.2 }] },
+];
