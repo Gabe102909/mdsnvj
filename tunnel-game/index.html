@@ -3,88 +3,102 @@
 <head>
 <meta charset="utf-8">
 <title>Bounce tunnel</title>
-<meta name="claude:search" content="A 3D slingshot game set inside bright checkered tunnels. The player aims, pulls back a slingshot and bounces a beach ball past bends, bumpers, windmills and sliding doors into a hole at the far end. It has 10 levels with stars, saved progress, a see-through map and a tuning panel for bounce, gravity and power. Similar to pinball, trick-shot or marble games.">
+<meta name="claude:search" content="A calm, minimal 3D slingshot game set inside soft, misty tunnels with drifting dust and light at the far end. The player aims, pulls back a slingshot and bounces a glowing ball past bends, bumpers, windmills and sliding doors into a hole at the far end. It has 10 levels with stars, saved progress, a see-through map and a tuning panel for bounce, gravity and power. Similar to pinball, trick-shot or marble games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=Rubik:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&display=swap">
 <style>
-:root{color-scheme:light;--ink:#221d2b;--paper:#fff;--haze:#ffd9a8;--wall:#ff8a5c}
+:root{color-scheme:dark;--deep:#74454a;--mid:#d09788;--haze:#fbe3d0}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--haze);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+body{margin:0;background:var(--deep);color:#fff;font:400 16px/1.4 Jost,"Century Gothic",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas,#vignette,#veil{position:fixed;inset:0;width:100%;height:100%}
+canvas{display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+#vignette{pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 45%,var(--deep) 130%)}
+#veil{pointer-events:none;opacity:0;transition:opacity .45s ease-in-out}
+#veil.on{opacity:1}
 h1,h2,p{margin:0}
-h1,h2{font-family:Chango,"Arial Black",sans-serif;font-weight:400;line-height:1.1}
-button{font:600 16px/1 Rubik,system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:var(--ink);color:#fff;cursor:pointer}
-button.plain{background:var(--paper);color:var(--ink)}
-button:hover{filter:brightness(1.12)}button.plain:hover{filter:brightness(.94)}
-:focus-visible{outline:3px solid #fff;box-shadow:0 0 0 6px var(--ink)}
+h1,h2{font-weight:300;line-height:1.1}
+button{font:400 16px/1 Jost,"Century Gothic",system-ui,sans-serif;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:none;color:inherit;cursor:pointer;transition:background .3s}
+button:hover{background:#ffffff26}
+button.main{background:#fff;color:var(--deep);padding:0 22px}
+button.main:hover{background:var(--haze)}
+:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 [hidden]{display:none!important}
-#top{position:fixed;inset:12px 12px auto;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
-#top>*{pointer-events:auto}
-#plaque{background:var(--paper);padding:10px 14px;border-radius:6px}
-#plaque h1{font-size:clamp(17px,4.6vw,24px)}
-#plaque p{font-size:14px;margin-top:3px}
-#tools{display:flex;gap:6px;flex:none}
-#map{position:fixed;top:84px;right:12px;width:clamp(150px,30vw,270px);aspect-ratio:2;padding:0;background:none;border:3px solid var(--paper);border-radius:0;color:var(--ink)}
-#map:hover{filter:none;border-color:var(--ink)}
-#map span{position:absolute;left:0;bottom:0;background:var(--paper);padding:5px 8px 2px;font-size:13px}
-#foot{position:fixed;inset:auto 12px 14px;display:grid;justify-items:center;gap:8px;pointer-events:none;text-align:center}
-#foot>*{pointer-events:auto}
-#say{background:var(--ink);color:#fff;padding:9px 14px;border-radius:6px;max-width:60ch;pointer-events:none}
-#meter{width:min(340px,100%);background:var(--paper);border-radius:6px;padding:8px 12px 10px;pointer-events:none}
-#meter p{display:flex;justify-content:space-between;font-size:14px;font-variant-numeric:tabular-nums}
-#bar{position:relative;height:12px;margin-top:6px;background:#e4e0e8;border-radius:3px}
-#fill{position:absolute;inset:0 auto 0 0;width:0;background:#e8402a;border-radius:3px}
-#mark{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--ink)}
-#win{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(380px,calc(100% - 24px));background:var(--paper);border-radius:6px;padding:20px;text-align:center}
-#win h2{font-size:32px}
-#win p{margin:6px 0 14px}
-#win div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.stars{display:inline-flex;gap:2px}
-.stars svg{width:18px;height:18px;fill:#d9d4de}.stars .on{fill:#f0a500}
-#win .stars svg{width:40px;height:40px}
-dialog{border:0;border-radius:6px;padding:20px;width:min(720px,calc(100% - 24px));max-height:calc(100% - 24px);color:var(--ink);background:var(--paper)}
-dialog::backdrop{background:#221d2b99}
+#top{position:fixed;inset:16px 14px auto 22px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;transition:opacity .8s}
+#tools{display:flex;flex:none;pointer-events:auto}
+#plaque h1{font-size:clamp(22px,5.4vw,30px);padding-top:5px}
+#plaque p{font-size:15px;margin-top:4px}
+#map{position:fixed;top:66px;right:14px;width:clamp(140px,26vw,240px);aspect-ratio:2;padding:0;border-radius:12px}
+#map:hover{background:none}
+#map span{position:absolute;right:14px;bottom:2px;font-size:15px}
+#map:hover span{text-decoration:underline;text-underline-offset:4px}
+#foot{position:fixed;inset:auto 16px 18px;display:grid;justify-items:center;gap:10px;pointer-events:none;text-align:center}
+#foot button{pointer-events:auto;background:var(--deep)}
+#say{max-width:60ch;opacity:0;transition:opacity .6s;text-shadow:0 0 10px var(--deep),0 0 4px var(--deep)}
+#say.on{opacity:1}
+#meter{width:min(240px,100%);text-shadow:0 0 10px var(--deep),0 0 4px var(--deep)}
+#meter p{display:flex;justify-content:space-between;font-size:15px;font-variant-numeric:tabular-nums}
+#meter b{font-weight:400}
+#bar{position:relative;height:2px;margin:8px 0 4px;background:#ffffff59}
+#fill{position:absolute;inset:-1px auto -1px 0;width:0;background:#fff;border-radius:2px}
+#mark{position:absolute;top:-5px;width:2px;height:12px;margin-left:-1px;background:#fff}
+#win{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;color:var(--deep);pointer-events:none;background:radial-gradient(circle at 50% 50%,var(--haze) 0,var(--haze) 150px,transparent 440px);animation:rise 1.2s ease-out}
+@keyframes rise{from{opacity:0}}
+#win h2{font-size:clamp(38px,9vw,52px);margin-top:10px}
+#win p{margin:8px 0 20px;max-width:28ch;font-size:17px}
+#win div{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;pointer-events:auto}
+#win .main{background:var(--deep);color:#fff}
+.won #foot,.won #map,.won #top>*{visibility:hidden}
+.stars{display:inline-flex;gap:3px}
+.stars svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}.stars .on{fill:currentColor}
+#win .stars svg{width:22px;height:22px;stroke-width:1.2}
+dialog{border:0;border-radius:20px;padding:24px;width:min(680px,calc(100% - 24px));max-height:calc(100% - 24px);color:#fff;background:var(--deep)}
+dialog[open]{animation:rise .5s ease-out}
+dialog::backdrop{background:var(--deep);opacity:.6}
 dialog header,#tune header{display:flex;justify-content:space-between;align-items:center;gap:12px}
-dialog h2{font-size:28px}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
-#grid button{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 10px;align-items:center;text-align:left;padding:10px;color:var(--ink)}
-#grid i{grid-row:span 2;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:400 17px Chango,"Arial Black",sans-serif}
-#grid b{font-size:15px;line-height:1.15;align-self:end}
-#grid small{font-size:13px;font-weight:400;line-height:1.2;align-self:start}
-#grid [aria-current]{outline:3px solid var(--ink)}
-#tune{position:fixed;top:12px;right:12px;width:min(300px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--paper);border-radius:6px;padding:14px 16px}
-#tune h2{font-size:22px}
-#tune label{display:grid;grid-template-columns:1fr auto;font-size:14px;margin-top:8px}
-#tune input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0;accent-color:#e8402a}
+dialog h2{font-size:32px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:16px 0}
+#grid button{display:grid;justify-items:center;align-content:start;gap:4px;padding:12px 4px;border-radius:14px}
+#grid i{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font:400 20px Jost,sans-serif;margin-bottom:6px;box-shadow:0 0 0 1px #ffffff40}
+#grid b{font-weight:400;line-height:1.15}
+#grid small{font-size:14px}
+#grid [aria-current]{background:#ffffff1f}
+#tune{position:fixed;top:12px;right:12px;width:min(290px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--deep);border-radius:20px;padding:14px 18px}
+#tune h2{font-size:26px}
+#tune label{display:grid;grid-template-columns:1fr auto;font-size:15px;margin-top:8px}
+#tune input{accent-color:var(--haze)}
+#tune input[type=range]{grid-column:1/-1;width:100%;height:28px;margin:0}
 #tune label.tick{display:flex;align-items:center;gap:10px;min-height:44px}
-#tune .tick input{width:22px;height:22px;accent-color:#e8402a}
-#tune div{display:flex;gap:8px;flex-wrap:wrap}
-@media(max-width:520px){#tools button{padding:0 11px;font-size:15px}#win h2{font-size:26px}}
-@media(max-height:430px){#map{width:150px}#foot{bottom:6px}#win{padding:12px}#win .stars svg{width:28px;height:28px}}
+#tune .tick input{width:20px;height:20px}
+#tune div{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:520px){#top{inset:12px 6px auto 16px}#tools button{padding:0 11px}#map{right:8px}}
+@media(max-height:430px){#map{width:140px}#foot{bottom:6px}#win p{margin:4px 0 10px}}
+@media(prefers-reduced-motion:reduce){#win,dialog[open]{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Tunnel. Arrow keys aim, hold space to pull back and release to shoot, M opens the map, R resets the ball."></canvas>
+<div id="vignette"></div>
 <div id="top">
   <div id="plaque"><h1 id="name">Bounce tunnel</h1><p id="info">Loading the tunnel</p></div>
-  <div id="tools"><button id="openLevels">Levels</button><button id="openTune" class="plain">Tune</button></div>
+  <div id="tools"><button id="openLevels">Levels</button><button id="openTune">Tune</button></div>
 </div>
 <button id="map" aria-label="Open the map"><span>Map</span></button>
 <div id="foot">
-  <p id="say" role="status" hidden></p>
+  <p id="say" role="status"></p>
   <button id="reset" hidden>Reset ball</button>
   <button id="closeMap" hidden>Back to the slingshot</button>
   <div id="meter" hidden><p><span id="aimText"></span><b id="pullText"></b></p><div id="bar"><div id="fill"></div><div id="mark" hidden></div></div></div>
 </div>
 <section id="win" hidden><span class="stars" id="winStars"></span><h2 id="winTitle">In!</h2><p id="winText"></p>
-  <div><button id="again" class="plain">Play again</button><button id="next">Next level</button></div></section>
-<dialog id="levels" aria-labelledby="lt"><header><h2 id="lt">Levels</h2><button id="closeLevels" class="plain">Close</button></header>
+  <div><button id="again">Play again</button><button id="next" class="main">Next level</button></div></section>
+<dialog id="levels" aria-labelledby="lt"><header><h2 id="lt">Levels</h2><button id="closeLevels">Close</button></header>
   <div id="grid"></div><p id="total"></p><claude-share></claude-share> <claude-comment></claude-comment></dialog>
-<aside id="tune" aria-label="Tuning" hidden><header><h2>Tune</h2><button id="closeTune" class="plain">Close</button></header>
+<aside id="tune" aria-label="Tuning" hidden><header><h2>Tune</h2><button id="closeTune">Close</button></header>
   <div id="sliders" style="display:block"></div>
   <label class="tick"><input type="checkbox" id="sound" checked>Sound</label>
-  <div><button id="copyTune">Copy settings</button><button id="resetTune" class="plain">Reset</button></div></aside>
+  <div><button id="copyTune" class="main">Copy settings</button><button id="resetTune">Reset</button></div></aside>
+<div id="veil" class="on" style="background:var(--deep)"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="sim.js"></script>
 <script src="levels.js"></script>
