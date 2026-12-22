@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bounce tunnel</title>
-<meta name="claude:search" content="A calm, minimal 3D slingshot game set inside soft, misty tunnels with drifting dust and light at the far end. The player aims, pulls back a slingshot and bounces a glowing ball past bends, bumpers, windmills and sliding doors into a hole at the far end. It has 10 levels with stars, saved progress, a see-through map and a tuning panel for bounce, gravity and power. Similar to pinball, trick-shot or marble games.">
+<meta name="claude:search" content="A calm, minimal 3D slingshot game set inside soft, misty tunnels with drifting dust and light at the far end. The player pulls back a slingshot in one move, sets the power on a slider and bounces a glowing ball past bends, bumpers, windmills and sliding doors into a hole at the far end. It has 10 levels with stars, saved progress, a see-through map and a tuning panel for bounce, gravity and power. Similar to pinball, trick-shot or marble games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&display=swap">
 <style>
@@ -35,20 +35,29 @@ button.main:hover{background:var(--haze)}
 #foot{position:fixed;inset:auto 16px 18px;display:grid;justify-items:center;gap:10px;pointer-events:none;text-align:center}
 #foot button{pointer-events:auto;background:var(--deep)}
 #say{max-width:60ch;opacity:0;transition:opacity .6s;text-shadow:0 0 10px var(--deep),0 0 4px var(--deep)}
-#say.on{opacity:1}
-#meter{width:min(240px,100%);text-shadow:0 0 10px var(--deep),0 0 4px var(--deep)}
-#meter p{display:flex;justify-content:space-between;font-size:15px;font-variant-numeric:tabular-nums}
-#meter b{font-weight:400}
-#bar{position:relative;height:2px;margin:8px 0 4px;background:#ffffff59}
-#fill{position:absolute;inset:-1px auto -1px 0;width:0;background:#fff;border-radius:2px}
-#mark{position:absolute;top:-5px;width:2px;height:12px;margin-left:-1px;background:#fff}
+#say.on{opacity:1}.held #say{opacity:0}
+#aimText{min-height:1.4em;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .4s;text-shadow:0 0 10px var(--deep),0 0 4px var(--deep)}
+#aimText.on{opacity:1}
+#marks{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s}
+#marks.on{opacity:1}
+#marks i{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border:1.5px solid var(--deep);border-radius:50%;box-shadow:0 0 0 1px #fff}
+#markLast::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--deep)}
+#side{position:fixed;right:10px;top:max(calc(50% - 40px),180px);width:64px;height:250px;text-align:center;font-size:15px;transition:opacity .5s;text-shadow:0 0 10px var(--deep),0 0 4px var(--deep)}
+.held #side{opacity:.35}
+#side.off{opacity:0;visibility:hidden}
+#side output,#side label{position:absolute;left:0;right:0}#side output{top:0;font-variant-numeric:tabular-nums}#side label{bottom:0}
+#power{appearance:none;-webkit-appearance:none;position:absolute;left:-63px;top:103px;width:190px;height:44px;margin:0;background:none;transform:rotate(-90deg);cursor:pointer;touch-action:none}
+#power::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,#fff var(--p),#ffffff59 var(--p))}
+#power::-moz-range-track{height:2px;background:linear-gradient(90deg,#fff var(--p),#ffffff59 var(--p))}
+#power::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-10px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 14px var(--haze)}
+#power::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 14px var(--haze)}
 #win{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;color:var(--deep);pointer-events:none;background:radial-gradient(circle at 50% 50%,var(--haze) 0,var(--haze) 150px,transparent 440px);animation:rise 1.2s ease-out}
 @keyframes rise{from{opacity:0}}
 #win h2{font-size:clamp(38px,9vw,52px);margin-top:10px}
 #win p{margin:8px 0 20px;max-width:28ch;font-size:17px}
 #win div{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;pointer-events:auto}
 #win .main{background:var(--deep);color:#fff}
-.won #foot,.won #map,.won #top>*{visibility:hidden}
+.won #side,.won #foot,.won #map,.won #top>*{visibility:hidden}
 .stars{display:inline-flex;gap:3px}
 .stars svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}.stars .on{fill:currentColor}
 #win .stars svg{width:22px;height:22px;stroke-width:1.2}
@@ -72,23 +81,24 @@ dialog h2{font-size:32px}
 #tune .tick input{width:20px;height:20px}
 #tune div{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:520px){#top{inset:12px 6px auto 16px}#tools button{padding:0 11px}#map{right:8px}}
-@media(max-height:430px){#map{width:140px}#foot{bottom:6px}#win p{margin:4px 0 10px}}
+@media(max-height:470px){#side{top:auto;bottom:4px;height:200px}#power{width:140px;left:-38px;top:78px}#map{width:140px}#foot{bottom:6px}#win p{margin:4px 0 10px}}
 @media(prefers-reduced-motion:reduce){#win,dialog[open]{animation:none}}
 </style>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="Tunnel. Arrow keys aim, hold space to pull back and release to shoot, M opens the map, R resets the ball."></canvas>
+<canvas id="view" tabindex="0" aria-label="Tunnel. Pull back and let go to shoot the opposite way. Arrow keys aim, plus and minus set the power, space shoots, M opens the map, R resets the ball."></canvas>
 <div id="vignette"></div>
 <div id="top">
-  <div id="plaque"><h1 id="name">Bounce tunnel</h1><p id="info">Loading the tunnel</p></div>
+  <div id="plaque"><h1 id="name">Bounce tunnel</h1><p id="info">Loading the tunnel</p><p id="aimText"></p></div>
   <div id="tools"><button id="openLevels">Levels</button><button id="openTune">Tune</button></div>
 </div>
 <button id="map" aria-label="Open the map"><span>Map</span></button>
+<div id="marks" aria-hidden="true"><i id="markMid"></i><i id="markLast" hidden></i></div>
+<div id="side"><output id="powerText" for="power"></output><input id="power" type="range" min="10" max="100" step="1"><label for="power">Power</label></div>
 <div id="foot">
   <p id="say" role="status"></p>
   <button id="reset" hidden>Reset ball</button>
-  <button id="closeMap" hidden>Back to the slingshot</button>
-  <div id="meter" hidden><p><span id="aimText"></span><b id="pullText"></b></p><div id="bar"><div id="fill"></div><div id="mark" hidden></div></div></div>
+  <button id="closeMap" hidden>Back to the slingshot</button></div>
 </div>
 <section id="win" hidden><span class="stars" id="winStars"></span><h2 id="winTitle">In!</h2><p id="winText"></p>
   <div><button id="again">Play again</button><button id="next" class="main">Next level</button></div></section>

@@ -54,7 +54,7 @@ const starRow = n => [1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= 
 
 /* ---------- tuning ---------- */
 const KNOBS = [
-  ['bounce', 'Bounciness', .4, 1, .01], ['gravity', 'Gravity', 0, 25, .5], ['power', 'Slingshot power', 15, 65, 1],
+  ['bounce', 'Bounciness', .4, 1, .01], ['gravity', 'Gravity', 0, 25, .5], ['power', 'Full-power speed', 15, 65, 1],
   ['guide', 'Aim line length', 0, 3, .1], ['ball', 'Ball size', .3, 1, .05], ['speed', 'Game speed', .3, 1.5, .05],
 ];
 let tuned = store.get('bounce-tune', {});          // only what was changed, so new defaults still arrive
@@ -123,13 +123,15 @@ const add = (parent, geo, mat) => { const m = new THREE.Mesh(geo, mat); parent.a
 // Everything shares these, so the mist, the ball's light and the ripples fall on every surface.
 const HITS = 6, col = () => ({ value: new THREE.Color() });
 const U = { deep: col(), mid: col(), haze: col(), time: { value: 0 }, flat: { value: 0 }, ballAt: { value: new THREE.Vector3() }, lit: { value: 1 },
-  shadeAt: { value: new THREE.Vector3() }, shadeR: { value: 0 }, wave: { value: -99 }, hits: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, -99)) } };
+  shadeAt: { value: new THREE.Vector3() }, shadeR: { value: 0 }, wave: { value: -99 }, spot: { value: new THREE.Vector3() }, spotK: { value: 0 }, ballR: { value: .55 }, hits: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, -99)) } };
 const GLSL = `
-  uniform vec3 deep, mid, haze, ballAt, shadeAt; uniform float time, flat_, lit, shadeR, wave; uniform vec4 hits[${HITS}];
+  uniform vec3 deep, mid, haze, ballAt, shadeAt; uniform float time, flat_, lit, shadeR, wave; uniform vec3 spot; uniform float spotK, ballR; uniform vec4 hits[${HITS}];
   varying vec3 vW, vN; varying float vD, vS;
   vec3 mist(vec3 c, float k) { return mix(c, haze, (1. - exp(-pow(vD / 46., 1.5))) * k * (1. - flat_)); }
   float ripple() { float a = 0.; for (int i = 0; i < ${HITS}; i++) { float age = time - hits[i].w, d = (distance(vW, hits[i].xyz) - age * 6.) / (.35 + age * .5);
     if (age < 3.) a += exp(-d * d) * exp(-age * 1.7); } return min(a, 1.); }
+  float landing() { float d = distance(vW, spot), x = sqrt(max(d * d - ballR * ballR, 0.)), a = (x - .85) / .09, b = x / .5;
+    return spotK * min(1., .85 * exp(-a * a) + .55 * exp(-b * b)); }
   float grain() { return (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 110.; }
 `.replace(/\bflat_\b/g, 'uFlat');
 const VERT = `attribute float along; varying vec3 vW, vN; varying float vD, vS;
@@ -151,7 +153,7 @@ const wallMat = () => shader(`void main() {
     float s = distance(vW, shadeAt) / max(shadeR, .01); c = mix(c, deep * .75, .5 * exp(-s * s) * step(.01, shadeR));
     float v = (vS - wave) / 5.; c = mix(c, vec3(1.), .5 * exp(-v * v));
     c = mix(c, mix(haze, vec3(1.), .5), .55 * ripple());
-    gl_FragColor = vec4(c + grain(), 1.);
+    c = mix(c, vec3(1.), landing()); gl_FragColor = vec4(c + grain(), 1.);
   }`);
 // smooth matte object: light from above, a rim of mist, and a glow that can be turned up
 const soft = (color, o = {}) => shader(`uniform vec3 color; uniform float glow;
@@ -160,7 +162,7 @@ const soft = (color, o = {}) => shader(`uniform vec3 color; uniform float glow;
     vec3 c = mix(mix(color, deep, .45), mix(color, haze, .22), smoothstep(.1, 1., up));
     c = mix(c, haze, rim * .45); c = mist(c, ${(o.mist ?? .45).toFixed(2)});
     c = mix(c, mix(haze, vec3(1.), .75), clamp(glow, 0., 1.)); c = mix(c, haze, .35 * ripple());
-    gl_FragColor = vec4(c + grain(), 1.);
+    c = mix(c, vec3(1.), landing()); gl_FragColor = vec4(c + grain(), 1.);
   }`, { color: { value: color.isColor ? color : new THREE.Color(color) }, glow: { value: o.glow || 0 } });
 // wall with a hole: "along" is 0 at the hole and 1 at the tunnel
 const plateMat = color => shader(`uniform vec3 color;
@@ -168,7 +170,7 @@ const plateMat = color => shader(`uniform vec3 color;
     vec3 c = mix(mix(color, haze, .5), color, smoothstep(0., .8, vS));
     float w = fwidth(vS), f = abs(fract(vS * 4. - .5) - .5) / 4.; c = mix(c, haze, .16 * (1. - smoothstep(.004, .004 + w * 1.5, f)));
     c = mist(c, .5); float b = distance(vW, ballAt); c = mix(c, haze, .35 * lit * exp(-b * b / 7.));
-    c = mix(c, haze, .6 * ripple()); gl_FragColor = vec4(c + grain(), 1.);
+    c = mix(c, haze, .6 * ripple()); c = mix(c, vec3(1.), landing()); gl_FragColor = vec4(c + grain(), 1.);
   }`, { color: { value: new THREE.Color(color) } }, { side: THREE.DoubleSide });
 
 // soft round light
@@ -306,12 +308,12 @@ function load(i, fly = true) {
     movers.push(t => { arm.rotation.z = Sim.barAngle(b, t); });
   }
   U.hits.value.forEach(h => { h.w = -99; }); U.wave.value = -99;
-  trail.clear(); clock = 0; tries = 0; aim = { yaw: 0, pitch: 0 }; lastPower = null; power = drawn = 0;
-  $('win').hidden = true; document.body.classList.remove('won'); $('mark').hidden = true; say('');
+  trail.clear(); clock = 0; tries = 0; lastAim = null; drawn = 0;
+  $('win').hidden = true; document.body.classList.remove('won'); say('');
   mapView.box = new THREE.Box3().setFromPoints(lv.P.map(V)); mapView.az = 1.35; mapView.el = .45;
   toAim(); setMap(false); if (ac) tunePad();
   if (fly && !calm) { mode = 'intro'; introT = 0; }
-  if (!store.get('bounce-taught')) say('Drag anywhere to aim. Then pull the ball back and let go.', 60);
+  if (!store.get('bounce-taught-pull')) say('Pull the ball back and let go. It shoots the opposite way.', 60);
 }
 // change scene behind a veil of colour
 let veiled = false;
@@ -327,20 +329,20 @@ function info() {
 }
 
 /* ---------- game state ---------- */
-let mode = 'aim', clock = 0, tries = 0, aim = { yaw: 0, pitch: 0 }, power = 0, lastPower = null, shot = null, far = 0;
-let introT = 0, endT = 0, snapCam = true, recoil = 0, drawn = 0, squash = 0, sayT = 0, trailP = null, trailLen = 0, carry = 0, sinceShot = 9, nextHit = 0;
+let mode = 'aim', clock = 0, tries = 0, aim = { yaw: 0, pitch: 0 }, shown = { yaw: 0, pitch: 0 }, lastAim = null, power = clamp(store.get('bounce-power', .75), .1, 1), shot = null, far = 0;
+let introT = 0, endT = 0, snapCam = true, recoil = 0, drawn = 0, squash = 0, sayT = 0, trailP = null, trailLen = 0, carry = 0, sinceShot = 9, nextHit = 0, keyAim = false, showPower = 0, camSide = 0, camLean = 1;
+const slide = { x: 0, y: 0 };
 const mapView = { on: false, az: 1.35, el: .45, box: null };
 const spin = new THREE.Quaternion(), dir = new THREE.Vector3(), camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), look = new THREE.Vector3();
 
 function say(t, secs = 2.6) { if (t) $('say').textContent = t; $('say').classList.toggle('on', !!t); sayT = secs; }
-function toAim() { mode = 'aim'; shot = null; power = 0; snapCam = true; $('reset').hidden = true; info(); }
+function toAim() { mode = 'aim'; shot = null; aim = { yaw: 0, pitch: 0 }; shown = { ...aim }; keyAim = false; drawn = 0; camSide = slide.x = slide.y = 0; snapCam = true; $('reset').hidden = true; info(); }
 function shoot() {
   shot = Sim.launch(lv, aim.yaw, aim.pitch, power, cfg, clock);
-  lastPower = power; mode = 'fly'; carry = 0; far = 0; tries++; recoil = drawn; sinceShot = 0; ripple(shot.p);
+  lastAim = { ...aim }; shown = { ...aim }; mode = 'fly'; carry = 0; far = 0; tries++; recoil = drawn; sinceShot = 0; ripple(shot.p);
   trail.clear(); trailP = null; trailLen = 0;
   const p = progress[LEVELS[index].id] ??= { shots: 0, wins: 0 }; p.shots++; save(); info();
-  store.set('bounce-taught', true); say(''); $('meter').hidden = true; $('reset').hidden = false;
-  $('mark').hidden = false; $('mark').style.left = power * 100 + '%';
+  store.set('bounce-taught-pull', true); say(''); $('reset').hidden = false;
   bell(0, .08 + .06 * power);
 }
 function ripple(p) { U.hits.value[nextHit++ % HITS].set(p[0], p[1], p[2], U.time.value); }
@@ -377,22 +379,35 @@ $('openLevels').onclick = openLevels; $('closeLevels').onclick = () => $('levels
 $('grid').onclick = e => { const b = e.target.closest('button'); if (b) { $('levels').close(); through('deep', () => load(+b.dataset.i)); } };
 $('openTune').onclick = () => { $('tune').hidden = false; $('closeTune').focus(); };
 $('closeTune').onclick = () => { $('tune').hidden = true; $('openTune').focus(); };
-function setMap(on) { mapView.on = on; $('map').hidden = on; $('closeMap').hidden = !on; if (on) $('meter').hidden = true; }
+function setMap(on) { mapView.on = on; $('map').hidden = on; $('closeMap').hidden = !on; if (on) say(''); }
 $('map').onclick = () => setMap(true); $('closeMap').onclick = () => setMap(false);
 
 /* ---------- input ---------- */
-const view = $('view'); let drag = null, keys = {}, charging = false;
+// One pull does the aiming. The finger's place is measured from a "straight" point a little below
+// where it went down: further down shoots up, right shoots left, and back at the start cancels.
+const view = $('view'); let drag = null, keys = {};
+const YAW = .9, PITCH = .75, BEND = 1.25;             // widest angles, and how gentle the middle is
+const straight = () => clamp(innerHeight * .1, 44, 76), reach = () => clamp(Math.min(innerHeight * .26, innerWidth * .42), 90, 200);
+const curve = q => Math.sign(q) * Math.min(1, Math.abs(q)) ** BEND, uncurve = a => Math.sign(a) * Math.abs(a) ** (1 / BEND);
 const ballOnScreen = () => { const p = ballG.position.clone().project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; };
-const pullMax = () => clamp(innerHeight * .3, 90, 240);
-const turn = (y, p) => { aim.yaw = clamp(aim.yaw + y, -.9, .9); aim.pitch = clamp(aim.pitch + p, -.8, .8); };
+const turn = (y, p) => { aim.yaw = clamp(aim.yaw + y, -YAW, YAW); aim.pitch = clamp(aim.pitch + p, -PITCH, PITCH); };
+const pulling = () => drag?.kind === 'pull' && drag.armed;
+function pullTo(x, y) {
+  const dx = x - drag.x0, dy = y - drag.y0; drag.armed = Math.hypot(dx, dy) > 14; drag.moved ||= drag.armed;
+  aim = drag.armed ? { yaw: -YAW * curve(dx / reach()), pitch: PITCH * curve((dy - straight()) / reach()) } : { yaw: 0, pitch: 0 };
+}
+function setPower(v) { power = clamp(v, .1, 1); $('power').value = Math.round(power * 100); $('powerText').textContent = Math.round(power * 100) + '%'; $('power').style.setProperty('--p', power * 100 + '%'); store.set('bounce-power', power); }
+setPower(power);
+$('power').addEventListener('input', e => { setPower(e.target.value / 100); showPower = 1.4; });
+$('power').addEventListener('pointerup', () => view.focus({ preventScroll: true }));
+view.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'aim' && !mapView.on) { setPower(power - Math.sign(e.deltaY) * .02); showPower = 1.4; } }, { passive: false });
 view.addEventListener('pointerdown', e => {
   if (drag) return;
   wakeAudio(); view.setPointerCapture(e.pointerId);
   if (mapView.on) { drag = { kind: 'orbit' }; }
   else if (mode === 'intro') { mode = 'aim'; return; }
   else if (mode === 'aim') {
-    const [bx, by] = ballOnScreen(), near = Math.hypot(e.clientX - bx, e.clientY - by) < (e.pointerType === 'touch' ? 85 : 65);
-    drag = { kind: near ? 'pull' : 'look', x0: e.clientX, y0: e.clientY, yaw0: aim.yaw };
+    drag = { kind: 'pull', x0: e.clientX, y0: e.clientY, armed: false, ball: ballOnScreen() }; keyAim = false; aim = { yaw: 0, pitch: 0 }; placeMarks();
   } else return;
   Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY }); view.style.cursor = 'grabbing';
 });
@@ -400,27 +415,32 @@ view.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   if (drag.kind === 'orbit') { mapView.az -= dx * .006; mapView.el = clamp(mapView.el + dy * .006, -1.4, 1.4); }
-  else if (drag.kind === 'look') turn(dx * .0022, -dy * .0022);
-  else { power = clamp((e.clientY - drag.y0 - 6) / pullMax(), 0, 1); aim.yaw = clamp(drag.yaw0 - (e.clientX - drag.x0) / pullMax() * .22, -.9, .9); }
+  else pullTo(e.clientX, e.clientY);
 });
+function placeMarks() {          // where "straight" is, and where the last pull ended
+  const at = (el, a) => { el.style.transform = `translate(${drag.x0 - uncurve(a.yaw / YAW) * reach()}px,${drag.y0 + straight() + uncurve(a.pitch / PITCH) * reach()}px)`; };
+  at($('markMid'), { yaw: 0, pitch: 0 }); $('markLast').hidden = !lastAim; if (lastAim) at($('markLast'), lastAim);
+}
 const drop = e => {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null; view.style.cursor = '';
   if (d.kind !== 'pull' || mode !== 'aim') return;
-  if (e.type === 'pointerup' && power > .06) shoot(); else { power = 0; aim.yaw = d.yaw0; }
+  if (e.type === 'pointerup' && d.armed) shoot(); else aim = { yaw: 0, pitch: 0 };
 };
 view.addEventListener('pointerup', drop); view.addEventListener('pointercancel', drop);
 addEventListener('keydown', e => {
   if ($('levels').open || e.target.closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase(), onButton = e.target.closest('button');
-  if (k.startsWith('arrow')) { keys[k] = 1; e.preventDefault(); }
-  else if (k === ' ' && !onButton) { e.preventDefault(); wakeAudio(); if (mode === 'intro') mode = 'aim'; else if (mode === 'aim' && !drag && !e.repeat) { charging = true; power = 0; } }
+  if (k === 'shift') keys.shift = 1;
+  if (k.startsWith('arrow')) { keys[k] = 1; if (mode === 'aim' && !drag && !keyAim) { keyAim = true; aim = { ...(lastAim || aim) }; } e.preventDefault(); }
+  else if (k === ' ' && !onButton) { e.preventDefault(); wakeAudio(); if (mode === 'intro') mode = 'aim'; else if (mode === 'aim' && !drag && !e.repeat) shoot(); }
+  else if (k === '+' || k === '=' || k === '-') { setPower(power + (k === '-' ? -.02 : .02)); showPower = 1.4; }
   else if (k === 'm') setMap(!mapView.on);
   else if (k === 'r') stopShot();
-  else if (k === 'escape') { if (charging) { charging = false; power = 0; } else if (mapView.on) setMap(false); else $('tune').hidden = true; }
+  else if (k === 'escape') { if (drag?.kind === 'pull') { drag = null; view.style.cursor = ''; aim = { yaw: 0, pitch: 0 }; } else if (keyAim) { keyAim = false; aim = { yaw: 0, pitch: 0 }; } else if (mapView.on) setMap(false); else $('tune').hidden = true; }
 });
-addEventListener('keyup', e => { const k = e.key.toLowerCase(); delete keys[k]; if (k === ' ' && charging) { charging = false; if (mode === 'aim' && power > .06) shoot(); else power = 0; } });
-addEventListener('blur', () => { keys = {}; if (charging) { charging = false; power = 0; } });
+addEventListener('keyup', e => { delete keys[e.key.toLowerCase()]; });
+addEventListener('blur', () => { keys = {}; });
 
 /* ---------- each frame ---------- */
 function resize() {
@@ -429,25 +449,28 @@ function resize() {
 }
 const sizer = new ResizeObserver(resize); sizer.observe(document.body); resize();
 
-function drawGuide() {
-  guide.clear();
-  let left = lv.L.guide * cfg.guide; if (left < .5) return;
-  const o = Sim.launch(lv, aim.yaw, aim.pitch, power || lastPower || .7, cfg, clock);
+function drawGuide(a) {
+  guide.clear(); let land = null;
+  let left = lv.L.guide * cfg.guide; if (left < .5) return null;
+  const o = Sim.launch(lv, a.yaw, a.pitch, power, cfg, clock);
   let prev = [...o.p], gap = .5;
   for (let i = 0; i < 700 && left > 0 && !o.done; i++) {
     Sim.step(lv, o, cfg);
     const d = Math.hypot(o.p[0] - prev[0], o.p[1] - prev[1], o.p[2] - prev[2]); prev = [...o.p]; left -= d; gap -= d;
+    if (o.hit && !land) land = [...o.p];
     if (gap <= 0 || o.hit) { gap = .3; guide.add(o.p); }
   }
+  return land;
 }
 
 function tick(dt) {
   if (sayT > 0 && (sayT -= dt) <= 0) say('');
   const slow = dt * cfg.speed, r = cfg.ball; sinceShot += dt; U.time.value += dt;
   if (mode === 'aim' && !mapView.on) {
-    const f = dt * .35; turn(((keys.arrowright || 0) - (keys.arrowleft || 0)) * f, ((keys.arrowup || 0) - (keys.arrowdown || 0)) * f);
+    const f = dt * .22 * (keys.shift ? .3 : 1); if (keyAim) turn(((keys.arrowright || 0) - (keys.arrowleft || 0)) * f, ((keys.arrowup || 0) - (keys.arrowdown || 0)) * f);
   }
-  if (charging) power = Math.min(1, power + dt * .6);
+  showPower = Math.max(0, showPower - dt);
+  { const k = mode === 'aim' ? 1 - Math.exp(-dt * 18) : 1; shown.yaw += (aim.yaw - shown.yaw) * k; shown.pitch += (aim.pitch - shown.pitch) * k; }
 
   if (mode === 'fly') {
     carry += Math.min(slow, .05);
@@ -473,8 +496,9 @@ function tick(dt) {
 
   // slingshot, band and ball
   const f0 = Sim.frame(lv, Sim.START); place(sling, Sim.START);
-  sling.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(aim.pitch, -aim.yaw, 0, 'YXZ')));
-  drawn += ((mode === 'aim' ? power : 0) - drawn) * (1 - Math.exp(-dt * 16));
+  sling.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(shown.pitch, -shown.yaw, 0, 'YXZ')));
+  const ready = mode === 'aim' && (pulling() || keyAim);
+  drawn += ((ready ? .35 + .65 * power : 0) - drawn) * (1 - Math.exp(-dt * 16));
   const pull = drawn * 2.4;
   setBand(mode === 'aim' ? pull : recoil * Math.exp(-sinceShot * 4.5) * Math.cos(sinceShot * 26) * 1.1);
   dir.set(0, 0, -1).applyQuaternion(sling.quaternion);
@@ -494,7 +518,7 @@ function tick(dt) {
   // light around the ball, its shadow on the tunnel floor, and the glow of the goal
   const breath = calm ? 0 : Math.sin(U.time.value * .8), size = ballG.scale.x / r;
   halo.position.copy(ballG.position); halo.scale.setScalar(r * (6.5 + .5 * breath + 2.5 * squash) * size); halo.material.opacity = .5 * size;
-  U.ballAt.value.copy(ballG.position); U.lit.value = size;
+  U.ballAt.value.copy(ballG.position); U.ballR.value = r; U.lit.value = size;
   const s = shot ? shot.s : Sim.START, x = shot ? shot.x : 0, F = Sim.frame(lv, s), R = Sim.radius(lv, s, -Math.PI / 2), fx = clamp(x, -R * .9, R * .9), fy = -Math.sqrt(R * R - fx * fx);
   const drop = clamp(((shot ? shot.y : 0) - fy) / (2 * R), 0, 1);
   U.shadeAt.value.set(...F.c).addScaledVector(V(F.S), fx).addScaledVector(V(F.U), fy); U.shadeR.value = mode === 'aim' || mode === 'fly' ? r * (1 + drop * .9) : 0;
@@ -512,22 +536,32 @@ function tick(dt) {
     const at = clamp(shot.s - 6.5, 1.6, lv.goalS - 7) + (mode === 'win' && !calm ? 2 * (1 - Math.exp(-endT * .8)) : 0), a = Sim.frame(lv, at), b = Sim.frame(lv, at + 10);
     camPos.set(...a.c).addScaledVector(V(a.U), .9); look.set(...b.c).lerp(ballG.position, shot.s > at + 3 ? .5 : 0);
   } else {
-    const a = Sim.frame(lv, 1.4); camPos.set(...a.c).addScaledVector(V(a.U), 2.3).addScaledVector(V(a.S), -Math.sin(aim.yaw) * 1.6);
+    // lean to the side while pulling, so the curve of the shot can be seen; swap sides only for a clear turn
+    if (shown.yaw > .18) camLean = -1; else if (shown.yaw < -.18) camLean = 1;
+    camSide += ((ready || showPower ? camLean : 0) - camSide) * (1 - Math.exp(-dt * 2.6));
+    const a = Sim.frame(lv, 1.4), k = Math.abs(camSide); camPos.set(...a.c).addScaledVector(V(a.U), 2.3 + .2 * k).addScaledVector(V(a.S), camSide * 1.5 * clamp(cam.aspect, .4, 1));
     look.copy(V(f0.c)).addScaledVector(dir, 5).lerp(V(Sim.frame(lv, Sim.START + 6).c), .45);
   }
   if (snap) { cam.position.copy(camPos); camLook.copy(look); snapCam = false; }
   else { const k = 1 - Math.exp(-dt * (mode === 'fly' ? 5.5 : 3.5)); cam.position.lerp(camPos, k); camLook.lerp(look, k); }
   cam.lookAt(camLook);
-  if (!calm) { const t = U.time.value; cam.rotateZ(Math.sin(t * .23) * .006); cam.rotateX(Math.sin(t * .31) * .003); }
+  if (!calm && !pulling()) { const t = U.time.value; cam.rotateZ(Math.sin(t * .23) * .006); cam.rotateX(Math.sin(t * .31) * .003); }
 
-  const aiming = mode === 'aim';
-  if (aiming) drawGuide(); else guide.clear();
-  const pulling = aiming && (drag?.kind === 'pull' || drag?.kind === 'look' || charging || Object.keys(keys).length > 0) && !mapView.on;
-  $('meter').hidden = !(pulling || aiming && lastPower && !mapView.on) || veiled;
-  if (!$('meter').hidden) {
-    const deg = (v, a, b) => { const d = Math.abs(v * 57.3).toFixed(1); return `${d}° ${v < 0 ? a : b}`; };
-    $('aimText').textContent = `${deg(aim.yaw, 'left', 'right')}, ${deg(aim.pitch, 'down', 'up')}`;
-    $('pullText').textContent = power ? `${Math.round(power * 100)}%` : lastPower ? `Last: ${Math.round(lastPower * 100)}%` : 'Pull 0%'; $('fill').style.width = power * 100 + '%';
+  // slide the picture so the ball stays under the finger, however the camera moves
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const [bx, by] = ballOnScreen(), hold = pulling() && mode === 'aim', k = 1 - Math.exp(-dt * (hold ? 20 : 4));
+  slide.x += ((hold ? drag.ball[0] + drag.x - drag.x0 - bx : 0) - slide.x) * k; slide.y += ((hold ? drag.ball[1] + drag.y - drag.y0 - by : 0) - slide.y) * k;
+  cam.projectionMatrix.elements[8] -= slide.x / innerWidth * 2; cam.projectionMatrix.elements[9] += slide.y / innerHeight * 2;
+  document.body.classList.toggle('held', hold);
+  const live = ready || mode === 'aim' && showPower > 0, seen = live || mode === 'aim' && mapView.on;
+  const land = seen ? drawGuide(ready ? aim : lastAim || aim) : (guide.clear(), null);
+  if (land) U.spot.value.set(...land); U.spotK.value += ((land ? 1 : 0) - U.spotK.value) * (land ? 1 : 1 - Math.exp(-dt * 8));
+  const held = drag?.kind === 'pull' && mode === 'aim';
+  $('marks').classList.toggle('on', held); $('side').classList.toggle('off', mode !== 'aim' || mapView.on || veiled);
+  $('aimText').classList.toggle('on', live || held && drag.moved);
+  if (live || held) {
+    const deg = (v, a, b) => { const d = Math.abs(v * 57.3).toFixed(1); return `${d}° ${v < 0 ? a : b}`; }, a = ready ? aim : lastAim || aim;
+    $('aimText').textContent = held && !drag.armed ? 'Let go to cancel' : `${deg(a.yaw, 'left', 'right')}, ${deg(a.pitch, 'down', 'up')}`;
   }
 }
 
@@ -556,5 +590,5 @@ function frame(now) {
 // open on the last level played
 load(Math.max(0, LEVELS.findIndex(L => L.id === store.get('bounce-last', 1))));
 requestAnimationFrame(t => { then = t; frame(t); $('veil').classList.remove('on'); });
-window.game = { load, get mode() { return mode; }, get shot() { return shot; }, get progress() { return progress; }, set(y, p) { aim.yaw = y; aim.pitch = p; }, fire(w) { mode = 'aim'; power = w; shoot(); }, ballOnScreen };
+window.game = { load, get mode() { return mode; }, get shot() { return shot; }, get progress() { return progress; }, set(y, p) { aim.yaw = y; aim.pitch = p; }, fire(w) { mode = 'aim'; power = w; shoot(); }, get aim() { return aim; }, ballOnScreen };
 }
